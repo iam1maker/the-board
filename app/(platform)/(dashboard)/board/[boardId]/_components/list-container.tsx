@@ -1,10 +1,10 @@
 "use client";
 
-import { ListWithCards } from "@/types";
+import { BoardCard, ListWithCards } from "@/types";
 import { ListForm } from "./list-form";
 import { useEffect, useState } from "react";
 import { ListItem } from "./list-item";
-import { DragDropContext, Droppable } from "@hello-pangea/dnd";
+import { DragDropContext, Droppable, DropResult } from "@hello-pangea/dnd";
 import { useAction } from "@/hooks/use-action";
 import { updateListOrder } from "@/actions/update-list-order";
 import { updateCardOrder } from "@/actions/update-card-order";
@@ -36,12 +36,19 @@ function reorder<T>(list: T[], startIndex: number, endIndex: number) {
 export const ListContainer = ({ data, boardId }: ListContainerProps) => {
     const [orderedData, setOrderedData] = useState(data);
 
+    // 拖拽前的状态，保存失败时回滚到这里
+    const rollbackTo = (snapshot: ListWithCards[], message: string) => {
+        setOrderedData(snapshot);
+        toast.error(message);
+    };
+
     const { execute: executeUpdateListOrder } = useAction(updateListOrder, {
         onSuccess() {
             toast.success("List reordered");
         },
         onError(error) {
-            toast.error(error);
+            // data 是这次渲染时服务端给的数据，也就是拖拽前的状态
+            rollbackTo(data, error);
         },
     });
 
@@ -50,16 +57,16 @@ export const ListContainer = ({ data, boardId }: ListContainerProps) => {
             toast.success("Card reordered");
         },
         onError(error) {
-            toast.error(error);
+            rollbackTo(data, error);
         },
     });
 
-    //乐观更新
+    // 服务端重新取数后，用最新数据覆盖本地的乐观状态
     useEffect(() => {
         setOrderedData(data);
     }, [data]);
 
-    const onDragEnd = (result: any) => {
+    const onDragEnd = (result: DropResult) => {
         const { destination, source, type } = result;
 
         if (!destination) {
@@ -73,6 +80,13 @@ export const ListContainer = ({ data, boardId }: ListContainerProps) => {
             return;
         }
 
+        // 网络错误等异常不会走 onError，这里兜底回滚
+        const snapshot = orderedData;
+        const onThrow = (error: unknown) => {
+            console.error("Failed to save drag result", error);
+            rollbackTo(snapshot, "Failed to save, changes reverted");
+        };
+
         if (type === "list") {
             const items = reorder(
                 orderedData,
@@ -81,83 +95,76 @@ export const ListContainer = ({ data, boardId }: ListContainerProps) => {
             ).map((item, index) => ({ ...item, order: index }));
             setOrderedData(items);
 
-            executeUpdateListOrder({
-                items,
-                boardId,
-            });
+            executeUpdateListOrder({ items, boardId }).catch(onThrow);
+            return;
         }
 
-        //User moves a card
-        if (type === "card") {
-            let newOrderedData = [...orderedData];
-
-            const sourceList = newOrderedData.find(
-                (list) => list.id === source.droppableId
-            );
-            const destList = newOrderedData.find(
-                (list) => list.id === destination.droppableId
-            );
-
-            if (!sourceList || !destList) {
-                return;
-            }
-
-            //check if cards exists on the sourceList
-            if (!sourceList.cards) {
-                sourceList.cards = [];
-            }
-            //check if cards exists on the destList
-            if (!destList.cards) {
-                destList.cards = [];
-            }
-
-            // Moving the card in the same list
-            if (source.droppableId === destination.droppableId) {
-                const reorderedCards = reorder(
-                    sourceList.cards,
-                    source.index,
-                    destination.index
-                );
-
-                reorderedCards.forEach((card, idx) => {
-                    card.order = idx;
-                });
-
-                sourceList.cards = reorderedCards;
-
-                setOrderedData(newOrderedData);
-
-                executeUpdateCardOrder({
-                    boardId: boardId,
-                    items: reorderedCards,
-                });
-
-                //User moves the card to another list
-            } else {
-                const [movedCard] = sourceList.cards.splice(source.index, 1);
-                //Assign the new listId to the move card
-                movedCard.listId = destination.droppableId;
-
-                //Add the card to the destination list
-                destList.cards.splice(destination.index, 0, movedCard);
-
-                sourceList.cards.forEach((card, idx) => {
-                    card.order = idx;
-                });
-
-                //update the order for each card in the destination list
-                destList.cards.forEach((card, idx) => {
-                    card.order = idx;
-                });
-
-                setOrderedData(newOrderedData);
-
-                executeUpdateCardOrder({
-                    boardId: boardId,
-                    items: destList.cards,
-                });
-            }
+        if (type !== "card") {
+            return;
         }
+
+        const sourceList = orderedData.find(
+            (list) => list.id === source.droppableId
+        );
+        const destList = orderedData.find(
+            (list) => list.id === destination.droppableId
+        );
+
+        if (!sourceList || !destList) {
+            return;
+        }
+
+        // 不修改原来的 state：每一层都复制出新对象
+        const withOrder = (cards: BoardCard[], listId: string) =>
+            cards.map((card, index) => ({ ...card, order: index, listId }));
+
+        // Moving the card in the same list
+        if (source.droppableId === destination.droppableId) {
+            const reorderedCards = withOrder(
+                reorder(sourceList.cards ?? [], source.index, destination.index),
+                sourceList.id
+            );
+
+            setOrderedData(
+                orderedData.map((list) =>
+                    list.id === sourceList.id
+                        ? { ...list, cards: reorderedCards }
+                        : list
+                )
+            );
+
+            executeUpdateCardOrder({ boardId, items: reorderedCards }).catch(
+                onThrow
+            );
+            return;
+        }
+
+        // User moves the card to another list
+        const sourceCards = [...(sourceList.cards ?? [])];
+        const [movedCard] = sourceCards.splice(source.index, 1);
+        const destCards = [...(destList.cards ?? [])];
+        destCards.splice(destination.index, 0, movedCard);
+
+        const newSourceCards = withOrder(sourceCards, sourceList.id);
+        const newDestCards = withOrder(destCards, destList.id);
+
+        setOrderedData(
+            orderedData.map((list) => {
+                if (list.id === sourceList.id) {
+                    return { ...list, cards: newSourceCards };
+                }
+                if (list.id === destList.id) {
+                    return { ...list, cards: newDestCards };
+                }
+                return list;
+            })
+        );
+
+        // 两个列表的顺序都要保存，否则源列表会留下空号
+        executeUpdateCardOrder({
+            boardId,
+            items: [...newSourceCards, ...newDestCards],
+        }).catch(onThrow);
     };
 
     return (
