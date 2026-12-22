@@ -8,7 +8,6 @@ import { CheckIcon, Loader2 } from "lucide-react";
 
 import { unsplash } from "@/lib/unsplash";
 import { cn } from "@/lib/utils";
-import { defaultImages } from "@/constants/images";
 import { FormErrors } from "./form-errors";
 
 const UNSPLASH_COLLECTION_ID = "317099";
@@ -22,8 +21,7 @@ interface FormPickerProps {
 export const FormPicker = ({ id, errors }: FormPickerProps) => {
     const { pending } = useFormStatus();
 
-    const [images, setImages] =
-        useState<Array<Record<string, any>>>(defaultImages);
+    const [images, setImages] = useState<Array<Record<string, any>>>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
 
@@ -38,9 +36,13 @@ export const FormPicker = ({ id, errors }: FormPickerProps) => {
                     setImages(result.response as Array<Record<string, any>>);
                 } else {
                     console.log("Failed to get images from unsplash");
+                    // The bundled fallback list is only needed when Unsplash fails.
+                    const { defaultImages } = await import("@/constants/images");
+                    setImages(defaultImages);
                 }
             } catch (error) {
                 console.log(error);
+                const { defaultImages } = await import("@/constants/images");
                 setImages(defaultImages);
             } finally {
                 setIsLoading(false);

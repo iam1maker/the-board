@@ -7,7 +7,6 @@ import { Check, Loader2 } from "lucide-react";
 import { CardDetail } from "@/types";
 import { cn } from "@/lib/utils";
 import { unsplash } from "@/lib/unsplash";
-import { defaultImages } from "@/constants/images";
 import { COVER_COLORS, COVER_COLOR_KEYS, CoverColor } from "@/constants/labels";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,19 +55,28 @@ const CoverPicker = ({ card }: { card: CardDetail }) => {
     useEffect(() => {
         let cancelled = false;
         const load = async () => {
+            // The bundled fallback list is only needed when Unsplash fails.
+            const loadFallback = async () => {
+                const { defaultImages } = await import("@/constants/images");
+                return defaultImages
+                    .slice(0, PHOTO_COUNT)
+                    .map(toPhoto);
+            };
             try {
                 const result = await unsplash.photos.getRandom({
                     collectionIds: [UNSPLASH_COLLECTION_ID],
                     count: PHOTO_COUNT,
                 });
                 const images = Array.isArray(result.response)
-                    ? (result.response as Array<Record<string, any>>)
-                    : defaultImages.slice(0, PHOTO_COUNT);
-                if (!cancelled) setPhotos(images.map(toPhoto));
+                    ? (result.response as Array<Record<string, any>>).map(
+                          toPhoto,
+                      )
+                    : await loadFallback();
+                if (!cancelled) setPhotos(images);
             } catch (error) {
                 console.log("[COVER_PHOTOS]", error);
                 if (!cancelled) {
-                    setPhotos(defaultImages.slice(0, PHOTO_COUNT).map(toPhoto));
+                    setPhotos(await loadFallback());
                 }
             }
         };
