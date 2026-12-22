@@ -8,6 +8,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const SKELETON_WIDTHS = ["w-[80%]", "w-[50%]", "w-[70%]", "w-[80%]", "w-[75%]"];
 
+// Keep the org activity feed bounded; oldest entries beyond the cap drop off.
+const MAX_ACTIVITY_LOGS = 50;
+
 export const ActivityList = async () => {
     const { orgId } = auth();
 
@@ -22,6 +25,7 @@ export const ActivityList = async () => {
         orderBy: {
             createdAt: "desc",
         },
+        take: MAX_ACTIVITY_LOGS,
     });
 
     if (auditLogs.length === 0) {

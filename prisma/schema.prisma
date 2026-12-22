@@ -29,6 +29,8 @@ model Board {
 
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+
+  @@index([orgId])
 }
 
 model List {
@@ -174,6 +176,9 @@ model AuditLog {
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([orgId, createdAt])
+  @@index([orgId, entityId])
 }
 
 model OrgLimit {

@@ -3,6 +3,9 @@ import { NextResponse } from "next/server";
 
 import { db } from "@/lib/db";
 
+// Keep the comment feed bounded; oldest entries beyond the cap drop off.
+const MAX_COMMENTS = 100;
+
 /** 获取卡片的全部评论，最新的在前。 */
 export async function GET(
     request: Request,
@@ -20,6 +23,7 @@ export async function GET(
                 card: { list: { board: { orgId } } },
             },
             orderBy: { createdAt: "desc" },
+            take: MAX_COMMENTS,
         });
         return NextResponse.json(comments);
     } catch (error) {
