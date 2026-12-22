@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { AuditLog, Comment } from "@prisma/client";
 import { useUser } from "@clerk/nextjs";
 import { formatDistanceToNow } from "date-fns";
@@ -13,13 +14,34 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ActivityItem } from "@/components/activity-item";
-import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
-import { RichTextViewer } from "@/components/rich-text/rich-text-viewer";
 import { useCardAction } from "@/hooks/use-card-action";
 import { createComment } from "@/actions/create-comment";
 import { deleteComment } from "@/actions/delete-comment";
 
 const SHOW_DETAILS_KEY = "t-card-show-details";
+
+// The TipTap editor/viewer chunks only load when the composer opens or a
+// comment body renders; skeletons keep the feed height stable meanwhile.
+const RichTextEditor = dynamic(
+    () =>
+        import("@/components/rich-text/rich-text-editor").then(
+            (m) => m.RichTextEditor,
+        ),
+    {
+        ssr: false,
+        loading: () => <Skeleton className="h-[120px] w-full" />,
+    },
+);
+const RichTextViewer = dynamic(
+    () =>
+        import("@/components/rich-text/rich-text-viewer").then(
+            (m) => m.RichTextViewer,
+        ),
+    {
+        ssr: false,
+        loading: () => <Skeleton className="h-8 w-full" />,
+    },
+);
 
 type FeedEntry =
     | { kind: "comment"; at: number; comment: Comment }

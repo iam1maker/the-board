@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlignLeft } from "lucide-react";
 import { toast } from "sonner";
@@ -8,11 +9,32 @@ import { toast } from "sonner";
 import { CardDetail } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { RichTextEditor } from "@/components/rich-text/rich-text-editor";
-import { RichTextViewer } from "@/components/rich-text/rich-text-viewer";
 import { useCardAction } from "@/hooks/use-card-action";
 import { updateCard } from "@/actions/update-card";
 import { SectionHeading } from "./section-heading";
+
+// The TipTap editor/viewer chunks only load when the user opens or edits a
+// description; skeletons keep the section height stable while they arrive.
+const RichTextEditor = dynamic(
+    () =>
+        import("@/components/rich-text/rich-text-editor").then(
+            (m) => m.RichTextEditor,
+        ),
+    {
+        ssr: false,
+        loading: () => <Skeleton className="h-[120px] w-full" />,
+    },
+);
+const RichTextViewer = dynamic(
+    () =>
+        import("@/components/rich-text/rich-text-viewer").then(
+            (m) => m.RichTextViewer,
+        ),
+    {
+        ssr: false,
+        loading: () => <Skeleton className="h-[72px] w-full" />,
+    },
+);
 
 interface DescriptionProps {
     card: CardDetail;
