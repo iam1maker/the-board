@@ -1,6 +1,4 @@
-"use client";
-
-import { Label } from "@prisma/client";
+import type { Label } from "@prisma/client";
 import {
     AlertTriangle,
     CalendarClock,
