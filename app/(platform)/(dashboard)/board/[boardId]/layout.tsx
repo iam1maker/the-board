@@ -1,6 +1,6 @@
 import { auth } from "@clerk/nextjs";
 import { notFound, redirect } from "next/navigation";
-import { db } from "@/lib/db";
+import { getBoardForOrg } from "@/lib/board-data";
 import { BoardNavBar } from "./_components/board-navbar";
 
 export async function generateMetadata({
@@ -14,12 +14,7 @@ export async function generateMetadata({
             title: "Board",
         };
     }
-    const board = await db.board.findUnique({
-        where: {
-            id: params.boardId,
-            orgId,
-        },
-    });
+    const board = await getBoardForOrg(params.boardId, orgId);
 
     return {
         title: board?.title || "Board",
@@ -39,12 +34,7 @@ const BoardIdLayout = async ({
         redirect("/select-org");
     }
 
-    const board = await db.board.findUnique({
-        where: {
-            id: params.boardId,
-            orgId,
-        },
-    });
+    const board = await getBoardForOrg(params.boardId, orgId);
 
     if (!board) {
         notFound();

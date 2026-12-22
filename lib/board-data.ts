@@ -1,7 +1,21 @@
+import { cache } from "react";
 import { db } from "@/lib/db";
 import { ensureDefaultLabels } from "@/lib/labels";
 import { BOARD_CARD_INCLUDE } from "@/lib/card-queries";
 import { BoardCard, ListWithCards } from "@/types";
+
+/**
+ * Board row scoped to the org. Memoized per request: generateMetadata, the
+ * board layout and the view pages all look up the same board in one render.
+ */
+export const getBoardForOrg = cache((boardId: string, orgId: string) =>
+    db.board.findUnique({
+        where: {
+            id: boardId,
+            orgId,
+        },
+    }),
+);
 
 /** Lists (in order) with their cards and badge data, scoped to the org. */
 export const getBoardLists = (boardId: string, orgId: string) =>
@@ -16,13 +30,13 @@ export const getBoardLists = (boardId: string, orgId: string) =>
         orderBy: { order: "asc" },
     });
 
-export const getBoardLabels = async (boardId: string) => {
+export const getBoardLabels = cache(async (boardId: string) => {
     await ensureDefaultLabels(boardId);
     return db.label.findMany({
         where: { boardId },
         orderBy: { createdAt: "asc" },
     });
-};
+});
 
 export type CardWithListInfo = BoardCard & {
     list: { id: string; title: string };
@@ -39,10 +53,7 @@ export const flattenCards = (lists: ListWithCards[]): CardWithListInfo[] =>
 
 /** Everything a board view page needs; null when the board isn't in the org. */
 export const getBoardViewData = async (boardId: string, orgId: string) => {
-    const board = await db.board.findUnique({
-        where: { id: boardId, orgId },
-        select: { id: true },
-    });
+    const board = await getBoardForOrg(boardId, orgId);
     if (!board) {
         return null;
     }

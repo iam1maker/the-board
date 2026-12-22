@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { auth } from "@clerk/nextjs";
 import { db } from "@/lib/db";
 
@@ -8,9 +9,12 @@ const DAY_IN_MS = 86_400_000;
  * 该函数首先从认证信息中获取组织ID，然后查询数据库以确定是否存在与该组织ID相关联的订阅记录。
  * 如果存在有效的订阅记录，且该订阅尚未过期，则函数返回 true；否则返回 false。
  *
+ * Memoized per request so pages that check the subscription twice (page +
+ * nested server component) only hit the database once.
+ *
  * @returns {Promise<boolean>} 返回一个承诺，如果组织有有效订阅则为 true，否则为 false。
  */
-export const checkSubscription = async () => {
+export const checkSubscription = cache(async () => {
     // 从认证信息中提取组织ID
     const { orgId } = auth();
 
@@ -45,4 +49,4 @@ export const checkSubscription = async () => {
 
     // 返回订阅是否有效的布尔值
     return !!isValid;
-};
+});
